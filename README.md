@@ -46,7 +46,9 @@ Waffo SDK is the **official SDK collection** for [Waffo Payment Platform](https:
 - [Configuration](#configuration)
 - [API Usage](#api-usage)
   - [Order Management](#order-management)
+    - [Pay with Multiple Tokens](#pay-with-multiple-tokens)
   - [Subscription Management](#subscription-management)
+    - [Revoke a Scheduled Cancellation](#revoke-a-scheduled-cancellation)
   - [Subscription Change (Upgrade/Downgrade)](#subscription-change-upgradedowngrade)
   - [Refund Query](#refund-query)
   - [Merchant Configuration](#merchant-configuration)
@@ -353,6 +355,21 @@ if ($response->isSuccess()) {
 }
 ```
 
+#### Pay with Multiple Tokens
+
+Use either `cit` or `mit` as `paymentInfo` in the order creation example. For `ONE_TIME_PAYMENT`, pass 1–4 comma-separated tokens in priority order, up to 512 characters in total.
+
+- For a customer-initiated payment (CIT), the cashier offers only the supplied cards by default. Setting `restrictAccessToken` to `false` lists them first and allows other payment methods.
+- For a merchant-initiated transaction (MIT), this example uses an unscheduled charge. Send one order request. Waffo tries the tokens in order and ignores the restriction flag.
+
+```php
+<?php
+
+$common = ['productName' => 'ONE_TIME_PAYMENT', 'userPaymentAccessToken' => 'token-A,token-B'];
+$cit = $common + ['restrictAccessToken' => false];
+$mit = $common + ['merchantInitiatedMode' => 'unscheduled'];
+```
+
 #### Query Order
 
 ```php
@@ -435,6 +452,20 @@ if ($response->isSuccess()) {
 <?php
 
 $response = $waffo->subscription()->cancel(['subscriptionId' => 'subscription-id']);
+
+if ($response->isSuccess()) {
+    var_dump($response->data);
+}
+```
+
+#### Revoke a Scheduled Cancellation
+
+Call `resume` before a scheduled cancellation takes effect. The client can supply `merchantId` from configuration. An active subscription returns `ACTIVE` even if it had no pending cancellation. Query the subscription to confirm `scheduledCancelAt` is cleared. This call cannot reactivate a cancelled subscription.
+
+```php
+<?php
+
+$response = $waffo->subscription()->resume(['subscriptionId' => 'subscription-id']);
 
 if ($response->isSuccess()) {
     var_dump($response->data);
@@ -560,14 +591,14 @@ The SDK exposes these fields through the existing methods. Response fields are r
 
 | Method | Fields |
 |---|---|
-| Order create and inquiry | `paymentInfo.receiptTemplateId`, `paymentInfo.setupFutureUsage`, and `mppInfo`. Inquiry also returns `subscriptionInfo` with `merchantRequest` and `subscriptionEvent`. |
+| Order create and inquiry | `paymentInfo.receiptTemplateId`, `paymentInfo.restrictAccessToken`, `paymentInfo.setupFutureUsage`, and `mppInfo`. Inquiry also returns `subscriptionInfo` with `merchantRequest` and `subscriptionEvent`. |
 | Refund inquiry | `merchantId`. |
 | Subscription create | `paymentTokenData`, `userInfo.userBrowserIp`, `userInfo.userAgent`, `paymentInfo.userPaymentAccessToken`, `paymentInfo.receiptTemplateId`, and `paymentInfo.payMethodCountry`. |
 | Subscription inquiry, change, and change inquiry | `paymentInfo.payMethodCountry`. A change request can also carry `paymentInfo.cashierLanguage`. Inquiry returns `scheduledCancelAt` and, with `paymentDetails: 1`, can include `topupDetails` and `repaymentDetails` for each period. |
 | Subscription cancel | `scheduledCancelAt` in the request and response. |
 | Pay method config inquiry | `payMethodDetails[].userCurrency`. |
 
-The example uses an initialized client and a subscription payment's acquiring order ID. Examples of `subscriptionEvent` include `PERIOD_CHARGE` and `USER_ADD_PAYMENT_METHOD`.
+The example uses an initialized client and a subscription payment's acquiring order ID. Examples of `subscriptionEvent` include `PERIOD_CHARGE` and `USER_ADD_PAYMENT_METHOD`. A top-up payment notification uses `TOPUP_CHARGE`. Adding a payment method may omit `period`.
 
 ```php
 <?php
@@ -630,6 +661,8 @@ $result = $waffo->webhook()
     ->onRefund(static function (array $event): void {})
     ->onSubscriptionStatus(static function (array $event): void {})
     ->onSubscriptionPeriodChanged(static function (array $event): void {})
+    ->onSubscriptionUpdate(static function (array $event): void {})
+    ->onSubscriptionCancellationSchedule(static function (array $event): void {})
     ->onSubscriptionChange(static function (array $event): void {})
     ->handleWebhook(file_get_contents('php://input'), $_SERVER['HTTP_X_SIGNATURE'] ?? null);
 header('X-SIGNATURE: ' . $result->responseSignature);
@@ -645,6 +678,8 @@ echo $result->responseBody;
 | `SUBSCRIPTION_STATUS_NOTIFICATION` | `onSubscriptionStatus()` | Subscription status change notification (triggered when subscription main record status changes) |
 | `SUBSCRIPTION_PERIOD_CHANGED_NOTIFICATION` | `onSubscriptionPeriodChanged()` | Subscription period change notification (final result of each period) |
 | `SUBSCRIPTION_CHANGE_NOTIFICATION` | `onSubscriptionChange()` | Subscription change (upgrade/downgrade) result notification |
+| `SUBSCRIPTION_UPDATE_NOTIFICATION` | `onSubscriptionUpdate()` | Subscription price update |
+| `SUBSCRIPTION_CANCELLATION_SCHEDULE_NOTIFICATION` | `onSubscriptionCancellationSchedule()` | Cancellation scheduled, rescheduled or revoked |
 
 ### Subscription Notification Types Explained
 
@@ -653,7 +688,11 @@ echo $result->responseBody;
 | `SUBSCRIPTION_STATUS_NOTIFICATION` | Subscription main record status changes | Subscription level | No | Track subscription lifecycle: first payment success activation (ACTIVE), cancellation (MERCHANT_CANCELLED, CHANNEL_CANCELLED), first payment failure close (CLOSE), etc. |
 | `SUBSCRIPTION_PERIOD_CHANGED_NOTIFICATION` | Subscription period reaches final state | Period level | No (only final result) | Only need final result of each period, no intermediate retry events |
 | `SUBSCRIPTION_CHANGE_NOTIFICATION` | Subscription change (upgrade/downgrade) completes | Change request level | No (only final result) | Track subscription change results: SUCCESS or CLOSED |
+| `SUBSCRIPTION_UPDATE_NOTIFICATION` | Price updated | Subscription | No | Check the amount separately from upgrades or downgrades |
+| `SUBSCRIPTION_CANCELLATION_SCHEDULE_NOTIFICATION` | Cancellation scheduled, rescheduled or revoked | Subscription | No | Check `scheduledCancelAt`, which may be absent after revocation |
 | `PAYMENT_NOTIFICATION` | Every payment order | Payment order level | Yes (includes all retries) | Need complete details of every payment attempt, including failure reasons, timestamps, retry details |
+
+The subscription can stay `ACTIVE` when its price or cancellation schedule changes. These events do not invoke the status callback. Existing exact-name registrations still work. The last registration for each event wins. Without a handler the SDK returns a signed failure.
 
 > **Selection Guide**:
 > - If you only care about subscription activation/cancellation, use `SUBSCRIPTION_STATUS_NOTIFICATION`
@@ -671,6 +710,8 @@ echo $result->responseBody;
 > - `PAYMENT_NOTIFICATION`: If upgrade requires additional payment (price difference)
 
 ### Webhook Notification Payload Examples
+
+Payment results can include `originalAmount` and `mppInfo`. Refund results can include `merchantId`, `merchantUserId` and `subscriptionInfo`. Subscription results can include `scheduledCancelAt` and a `cancelReason` for `PLATFORM_CANCELLED`.
 
 The following examples show the actual payload structure for each notification type.
 
@@ -932,7 +973,7 @@ $detail = PaymentDetail::fromArray(['orderStatus' => 'INIT']);
 echo $detail->orderStatus, PHP_EOL;
 ```
 
-`WebhookEventType` and concrete built-in notification types remain the known event catalogue. Unknown events return a signed failure unless your application registers that exact name. Register before serving callbacks; custom registrations are per instance, case-sensitive, and a later registration replaces the same name. Built-in names use their dedicated methods. Blank names and invalid callbacks/configuration fail at registration with `S0006`; PHP rejects non-callable arguments with its native `TypeError`.
+`WebhookEventType` and concrete built-in notification types remain the known event catalogue. Unknown events return a signed failure unless your application registers that exact name. Register before serving callbacks; custom registrations are per instance, case-sensitive, and a later registration replaces the same name. The original five events require their dedicated methods. Pricing updates and cancellation schedules also accept exact-name registration. Blank names and invalid callbacks/configuration fail at registration with `S0006`; PHP rejects non-callable arguments with its native `TypeError`.
 
 Java, Python and PHP custom callbacks must complete synchronously; PHP Promise/generator callbacks are unsupported. Python rejects async functions at registration and returns failure for an unexpected awaitable result. Node.js explicitly supports Promise callbacks.
 
@@ -1018,6 +1059,7 @@ Only these methods that may affect funds or status throw `WaffoUnknownStatusErro
 | `order().cancel()` | Cancel order, affects order status |
 | `subscription().create()` | Create subscription, may cause initial charge |
 | `subscription().cancel()` | Cancel subscription, affects subscription status |
+| `subscription().resume()` | Revoke a scheduled cancellation, affecting future renewals |
 | `subscription().change()` | Change subscription, may cause charge for upgrade |
 
 **Query methods do not throw this exception** (e.g., `inquiry()`), because query operations can be safely retried without affecting funds or status.
@@ -1113,8 +1155,10 @@ Error codes are classified by first letter:
 | `A0022` | Multiple Products Exist, Need to Specify Product Name | 400 |
 | `A0023` | Token Expired, Cannot Create Order | 400 |
 | `A0024` | Exchange Rate Expired, Cannot Process Order | 400 |
+| `A0025` | Period number must be greater than one | 400 |
 | `A0026` | Unsupported Checkout Language | 400 |
 | `A0027` | Refund Count Reached Limit (50 times) | 400 |
+| `A0028` | The subscription is still in progress or has failed, so the management URL is unavailable | 400 |
 | `A0029` | Invalid Card Data Provided by Merchant | 400 |
 | `A0030` | Card BIN Not Found | 400 |
 | `A0031` | Unsupported Card Scheme or Card Type | 400 |
@@ -1127,7 +1171,63 @@ Error codes are classified by first letter:
 | `A0038` | MIT Transaction Requires Verified User Payment Token | 400 |
 | `A0039` | Order Already Refunded by Chargeback Prevention Service | 400 |
 | `A0040` | Order Cannot Be Created Concurrently | 400 |
+| `A0041` | Chargeback does not exist | 400 |
+| `A0042` | Chargeback status is already final | 400 |
+| `A0043` | The current status does not allow evidence submission | 400 |
+| `A0044` | File does not exist | 400 |
 | `A0045` | MIT Transaction Cannot Process, tokenId Status Unverified | 400 |
+| `A0046` | Access denied: the request IP is not in the whitelist | 401 |
+| `A0047` | The checkout page language format is invalid. It must follow IETF BCP 47: a two-letter ISO 639-1 language code, an optional four-letter ISO 15924 script code, and an optional two-letter ISO 3166-1 alpha-2 region code | 400 |
+| `A0048` | The previous plan change is still in payment. Wait for the payment process to finish before switching plans | 400 |
+| `A0049` | The previous plan change is being cancelled. Retry later | 400 |
+| `A0050` | The previous plan change has been paid successfully. Start a new change from the latest active plan | 400 |
+| `A0051` | The declared tax amount does not match the tax calculated for this order | 400 |
+| `A0052` | No available payment method supports the declared tax for this order | 400 |
+| `A0053` | Missing billing information required to validate the declared tax amount | 400 |
+| `A0054` | Another plan change request for this subscription is being processed. Retry later | 400 |
+| `A0055` | The subscription is being modified. Retry later | 400 |
+| `A0056` | `scheduledCancelAt` must be later than now and no later than the subscription end time | 400 |
+| `A0058` | The subscription has a scheduled cancellation. Resume it before changing the plan or amount | 400 |
+| `A0059` | The subscription has a scheduled cancellation. Resume it before cancelling immediately | 400 |
+| `A0060` | The scheduled cancellation has reached its effective time and can no longer be rescheduled | 400 |
+| `A0061` | Merchant is not allowed to initiate MIT | 400 |
+| `A0062` | This subscription does not support scheduled cancellation | 400 |
+| `A0063` | Payment session is invalid or has expired, please create a new session. | 400 |
+| `A0064` | This payment request id already has an order, use a new one to create a session. | 400 |
+| `A0065` | The confirm token is no longer valid, please reload the payment session and try again. | 400 |
+| `A0066` | This payment session has already been submitted, please create a new session. | 400 |
+| `A0067` | Some required fields are missing, please complete them and try again. | 400 |
+| `A0068` | Card data and wallet payment token must not be sent when creating a payment session. The Element SDK submits them at confirm. | 400 |
+| `A0069` | Pre-payment validation is not supported for this pay method. | 400 |
+| `A0070` | The price of this payment session has changed, please refresh the session and try again. | 400 |
+| `A0071` | The agent payment credential is invalid or does not match the order. Do not retry with the same credential. | 400 |
+| `A0072` | The agent payment credential has expired. Request a new payment challenge and retry. | 400 |
+| `A0073` | The previous repayment for this period is still in payment. Wait for the payment process to end before starting a new one. | 400 |
+| `A0074` | The previous repayment for this period is being cancelled. Retry later. | 400 |
+| `A0075` | The previous repayment for this period has been paid successfully. This period no longer needs to be repaid. | 400 |
+| `A0076` | The previous seat add-on has been paid successfully, please initiate a new one based on the latest subscription amount. | 400 |
+| `A0077` | The previous seat add-on is still in payment, please wait for the payment process to end before initiating a new one. | 400 |
+| `A0078` | The previous seat add-on is being cancelled, please retry later. | 400 |
+| `A0079` | This payment session has no card pay method, so a card tokenization session is not available. | 400 |
+| `A0080` | No payment channel supports MIT for this payment method | 400 |
+| `A0081` | Customer dispute does not exist | 400 |
+| `A0082` | The merchant is not allowed to close customer disputes | 400 |
+| `A0083` | Current status does not allow closing the dispute | 400 |
+| `A0085` | Promotion resource does not exist | 400 |
+| `A0086` | The current status of the promotion resource does not allow this operation | 400 |
+| `A0087` | The promotion code already exists | 400 |
+| `A0088` | The request was rejected by the promotion configuration or limit | 400 |
+| `A0089` | The subscription has a payment in progress and cannot be cancelled for now, please retry later. | 400 |
+| `A0090` | The subscription cancellation is in progress, please retry later. | 400 |
+| `A0091` | Too many attachments | 400 |
+| `A0092` | An attachment exceeds the size limit | 400 |
+| `A0093` | Attachments exceed the total size limit | 400 |
+| `A0094` | Attachment format is not supported | 400 |
+| `A0095` | The customer dispute is being processed, please retry later. | 400 |
+| `A0096` | This chargeback is reviewed by the clearing institution, no merchant action is required. You will be notified of the result. | 400 |
+| `A0097` | This operation is not allowed within 72 hours before the next billing date. Please wait until the upcoming payment is completed. | 400 |
+| `A0098` | This action is no longer available. | 400 |
+| `A0099` | The subscription is pending user authorization. Scheduled cancellation and Resume is available after the authorization is completed | 400 |
 
 #### User Related Errors (Bxxxxx)
 
@@ -1140,6 +1240,15 @@ Error codes are classified by first letter:
 | `B0005` | User Authorization Failed | 400 |
 | `B0006` | Invalid Phone Number | 400 |
 | `B0007` | Invalid Email Format | 400 |
+| `B0008` | Auth code is invalid | 400 |
+| `B0009` | Auth code has expired | 400 |
+| `B0010` | Auth code has been used | 400 |
+| `B0011` | Access token is invalid | 400 |
+| `B0012` | Access token has expired | 400 |
+| `B0013` | Access token does not exist | 400 |
+| `B0014` | The card is not activated | 400 |
+| `B0015` | The card has been closed | 400 |
+| `B0016` | The card number is invalid | 400 |
 
 #### System Related Errors (Cxxxxx)
 
@@ -1158,6 +1267,7 @@ Error codes are classified by first letter:
 | Code | Description | HTTP Status |
 |------|-------------|-------------|
 | `D0001` | Risk Control Rejected | 406 |
+| `D0002` | Risk transaction limit | 406 |
 
 #### Unknown Status Errors (Exxxxx)
 

@@ -283,6 +283,17 @@
       "method": "inquiry",
       "requestSchema": "WalletInquiryReq",
       "injectionPath": "merchantInfo.merchantId"
+    },
+    {
+      "id": "MID-T17",
+      "name": "subscription_resume_injection",
+      "description": "Inject for ResumeSubscriptionParams",
+      "requestType": "ResumeSubscriptionParams",
+      "operationId": "subscriptionResume",
+      "capability": "subscription",
+      "method": "resume",
+      "requestSchema": "SubscriptionResumeRequest",
+      "injectionPath": "merchantId"
     }
   ],
   "edgeCases": [

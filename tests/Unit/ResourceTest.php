@@ -27,6 +27,7 @@ final class ResourceTest extends TestCase
         yield 'subscription create' => ['subscription', 'create', 'createSubscription', '/subscription/create', true, 'nested'];
         yield 'subscription inquiry' => ['subscription', 'inquiry', 'subscriptionInquiry', '/subscription/inquiry', false, 'none'];
         yield 'subscription cancel' => ['subscription', 'cancel', 'merchantCancel', '/subscription/cancel', true, 'top'];
+        yield 'subscription resume' => ['subscription', 'resume', 'subscriptionResume', '/subscription/resume', false, 'top'];
         yield 'subscription manage' => ['subscription', 'manage', 'subscriptionManage', '/subscription/manage', false, 'none'];
         yield 'subscription update' => ['subscription', 'update', 'subscriptionUpdate', '/subscription/update', false, 'none'];
         yield 'subscription change' => ['subscription', 'change', 'changeSubscription', '/subscription/change', true, 'nested'];

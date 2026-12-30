@@ -47,6 +47,12 @@ final class SubscriptionResource extends BaseResource
     }
 
     /** @param array<string, mixed>|AbstractModel $params */
+    public function resume(array|AbstractModel $params, ?RequestOptions $options = null): ApiResponse
+    {
+        return $this->post('/resume', $params, 'SubscriptionResumeResponse', $options, 'merchantId');
+    }
+
+    /** @param array<string, mixed>|AbstractModel $params */
     public function manage(array|AbstractModel $params, ?RequestOptions $options = null): ApiResponse
     {
         return $this->post('/manage', $params, 'SubscriptionManageResponse', $options, null);

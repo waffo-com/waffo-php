@@ -37,6 +37,12 @@ final class WebhookVerifyVectorTest extends TestCase
             })
             ->onSubscriptionChange(static function (array $value) use (&$received): void {
                 $received[] = $value;
+            })
+            ->onSubscriptionUpdate(static function (array $value) use (&$received): void {
+                $received[] = $value;
+            })
+            ->onSubscriptionCancellationSchedule(static function (array $value) use (&$received): void {
+                $received[] = $value;
             });
 
         self::assertSame(array_column($vector['eventTypes'], 'type'), array_column(WebhookEventType::cases(), 'value'));
@@ -47,10 +53,34 @@ final class WebhookVerifyVectorTest extends TestCase
             ]);
             $result = $handler->handleWebhook($body, Rsa::sign($body, $keys['privateKey']));
             self::assertTrue($result->success, $case['id']);
+            self::assertSame(json_decode($body, true, 512, JSON_THROW_ON_ERROR), end($received), $case['id']);
             self::assertSame($vector['responseSignature']['format']['body'], $result->responseBody, $case['id']);
             self::assertTrue(Rsa::verify($result->responseBody, $result->responseSignature, $keys['publicKey']));
         }
         self::assertCount(count($vector['unitTests']), $received);
+
+        foreach ([
+            'PAYMENT_NOTIFICATION' => [
+                'acquiringOrderId' => 'order', 'originalAmount' => '12.00', 'mppInfo' => ['mppResponse' => 'receipt'],
+                'subscriptionInfo' => ['subscriptionEvent' => 'TOPUP_CHARGE'],
+            ],
+            'REFUND_NOTIFICATION' => [
+                'acquiringRefundOrderId' => 'refund', 'merchantId' => 'merchant', 'merchantUserId' => 'user',
+                'subscriptionInfo' => ['subscriptionId' => 'sub'],
+            ],
+            'SUBSCRIPTION_STATUS_NOTIFICATION' => [
+                'subscriptionId' => 'sub', 'subscriptionStatus' => 'PLATFORM_CANCELLED', 'cancelReason' => 'CHARGEBACK_ALERT',
+            ],
+            'SUBSCRIPTION_PERIOD_CHANGED_NOTIFICATION' => [
+                'subscriptionId' => 'sub', 'subscriptionStatus' => 'ACTIVE', 'scheduledCancelAt' => '2030-01-01T00:00:00Z',
+            ],
+        ] as $type => $fields) {
+            $notification = ['eventType' => $type, 'result' => $fields];
+            $body = Json::encode($notification);
+            $result = $handler->handleWebhook($body, Rsa::sign($body, $keys['privateKey']));
+            self::assertTrue($result->success, $type);
+            self::assertSame($notification, end($received), $type);
+        }
 
         $invalid = $handler->handleWebhook('{"eventType":"PAYMENT_NOTIFICATION"}', 'invalid');
         self::assertFalse($invalid->success);

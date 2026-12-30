@@ -904,6 +904,38 @@
         },
         "x-order": "2"
       }
+    },
+    "/api/v1/subscription/resume": {
+      "post": {
+        "tags": [
+          "Subscription resume"
+        ],
+        "summary": "Subscription resume",
+        "operationId": "subscriptionResume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionResumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponseSubscriptionResumeResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-order": "8"
+      }
     }
   },
   "components": {
@@ -1270,7 +1302,7 @@
           },
           "subscriptionStatus": {
             "type": "string",
-            "description": "Subscription status\n- AUTHORIZATION_REQUIRED (pay method requires user authorization, merchant needs to bring user to the authorization page by retrieving the information from orderAction)\n- IN_PROGRESS (user is in progress to confirm the subscription)\n- ACTIVE \n- CLOSE (due to timeout or failed)\n- MERCHANT_CANCELLED\n- USER_CANCELLED\n- CHANNEL_CANCELLED\n- EXPIRED\n"
+            "description": "Subscription status\n- AUTHORIZATION_REQUIRED (pay method requires user authorization, merchant needs to bring user to the authorization page by retrieving the information from orderAction)\n- IN_PROGRESS (user is in progress to confirm the subscription)\n- ACTIVE \n- CLOSE (due to timeout or failed)\n- MERCHANT_CANCELLED\n- USER_CANCELLED\n- CHANNEL_CANCELLED\n- EXPIRED\n- PLATFORM_CANCELLED\n"
           }
         }
       },
@@ -1602,7 +1634,7 @@
           },
           "subscriptionStatus": {
             "type": "string",
-            "description": "Subscription status\n- AUTHORIZATION_REQUIRED (pay method requires user authorization, merchant needs to bring user to the authorization page by retrieving the information from orderAction)\n- IN_PROGRESS (user is in progress to confirm the subscription)\n- ACTIVE \n- CLOSE (due to timeout or failed)\n- MERCHANT_CANCELLED\n- USER_CANCELLED\n- CHANNEL_CANCELLED\n- EXPIRED\n"
+            "description": "Subscription status\n- AUTHORIZATION_REQUIRED (pay method requires user authorization, merchant needs to bring user to the authorization page by retrieving the information from orderAction)\n- IN_PROGRESS (user is in progress to confirm the subscription)\n- ACTIVE \n- CLOSE (due to timeout or failed)\n- MERCHANT_CANCELLED\n- USER_CANCELLED\n- CHANNEL_CANCELLED\n- EXPIRED\n- PLATFORM_CANCELLED\n"
           },
           "subscriptionAction": {
             "type": "string",
@@ -2344,7 +2376,7 @@
           },
           "subscriptionStatus": {
             "type": "string",
-            "description": "Subscription status\n- AUTHORIZATION_REQUIRED (pay method requires user authorization, merchant needs to bring user to the authorization page by retrieving the information from orderAction)\n- IN_PROGRESS (user is in progress to confirm the subscription)\n- ACTIVE \n- CLOSE (due to timeout or failed)\n- MERCHANT_CANCELLED\n- USER_CANCELLED\n- CHANNEL_CANCELLED\n- EXPIRED\n"
+            "description": "Subscription status\n- AUTHORIZATION_REQUIRED (pay method requires user authorization, merchant needs to bring user to the authorization page by retrieving the information from orderAction)\n- IN_PROGRESS (user is in progress to confirm the subscription)\n- ACTIVE \n- CLOSE (due to timeout or failed)\n- MERCHANT_CANCELLED\n- USER_CANCELLED\n- CHANNEL_CANCELLED\n- EXPIRED\n- PLATFORM_CANCELLED\n"
           },
           "subscriptionAction": {
             "type": "string",
@@ -3743,7 +3775,7 @@
           },
           "period": {
             "type": "string",
-            "description": "Which period the subscription payment belong to. For example 2"
+            "description": "Subscription payment period. A non-billing order inquiry can omit the period, for example when adding a payment method."
           },
           "subscriptionRequest": {
             "type": "string",
@@ -4557,8 +4589,67 @@
             "description": "goods info"
           },
           "paymentInfo": {
-            "$ref": "#/components/schemas/AcqOrderPaymentInfo",
-            "description": "payment info"
+            "type": "object",
+            "description": "Order inquiry can return the selected token. Multiple payment candidates are a creation input.",
+            "x-sdk-model": "AcqOrderPaymentInfo",
+            "properties": {
+              "productName": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/productName"
+              },
+              "payMethodType": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/payMethodType"
+              },
+              "payMethodName": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/payMethodName"
+              },
+              "payMethodProperties": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/payMethodProperties"
+              },
+              "payMethodResponse": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/payMethodResponse"
+              },
+              "userPaymentAccessToken": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 256
+              },
+              "payMethodUserAccountNo": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/payMethodUserAccountNo"
+              },
+              "payMethodUserAccountType": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/payMethodUserAccountType"
+              },
+              "payOption": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/payOption"
+              },
+              "cashierLanguage": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/cashierLanguage"
+              },
+              "cashierAppearance": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/cashierAppearance"
+              },
+              "payMethodCountry": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/payMethodCountry"
+              },
+              "captureMode": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/captureMode"
+              },
+              "merchantInitiatedMode": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/merchantInitiatedMode"
+              },
+              "receiptTemplateId": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/receiptTemplateId"
+              },
+              "setupFutureUsage": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/setupFutureUsage"
+              },
+              "restrictAccessToken": {
+                "$ref": "#/components/schemas/AcqOrderPaymentInfo/properties/restrictAccessToken"
+              }
+            },
+            "required": [
+              "productName"
+            ]
           },
           "addressInfo": {
             "$ref": "#/components/schemas/AcqOrderAddressInfo",
@@ -4605,7 +4696,8 @@
             "description": "x402 stablecoin payment info. Carries x402Response (base64 SettlementResponse) only when orderStatus = PAY_SUCCESS."
           },
           "subscriptionInfo": {
-            "$ref": "#/components/schemas/SubscriptionInfo"
+            "$ref": "#/components/schemas/SubscriptionInfo",
+            "description": "For subscription orders the server can omit paymentRequestId, merchantOrderId, userInfo.userTerminal and subscriptionInfo.period. Clients should treat these missing response values as null."
           },
           "mppInfo": {
             "$ref": "#/components/schemas/MppInfo",
@@ -4739,8 +4831,8 @@
           },
           "userPaymentAccessToken": {
             "type": "string",
-            "description": "Applicable for ONE_CLICK_PAYMENT product",
-            "maxLength": 256,
+            "description": "For ONE_TIME_PAYMENT, pass 1 to 4 comma-separated waffoTokens in the preferred order. The cashier displays them in this order and merchant initiated payments try them in this order.",
+            "maxLength": 512,
             "minLength": 0
           },
           "payMethodUserAccountNo": {
@@ -4796,6 +4888,10 @@
           "setupFutureUsage": {
             "type": "boolean",
             "description": "Indicate that this payment shall also set up (tokenize) the payment method for future merchant initiated transactions (mit).\nWhen true, only pay methods capable of mit are offered.\nAfter this customer initiated payment succeeds, the payment method is tokenized; reuse the resulting token as userPaymentAccessToken, together with merchantInitiatedMode, to initiate a later mit.\nWhen setupFutureUsage is used, do not provide userPaymentAccessToken.\nFor how the token is obtained and reused for mit, refer to [Waffo Tokenization Overview](https://waffo.com/docs/zh/developer-docs/integration/tokenization/overview).\n"
+          },
+          "restrictAccessToken": {
+            "type": "boolean",
+            "description": "For customer initiated ONE_TIME_PAYMENT with tokens, limit payment to the supplied tokens (default true). Set false to also offer other payment methods. Ignored for merchant initiated payments."
           }
         },
         "required": [
@@ -5967,6 +6063,68 @@
           "orderStatus": {
             "type": "string",
             "description": "Repayment order status"
+          }
+        }
+      },
+      "SubscriptionResumeRequest": {
+        "type": "object",
+        "description": "Subscription resume request",
+        "properties": {
+          "subscriptionId": {
+            "type": "string",
+            "description": "Waffo subscription Id",
+            "example": "<subscriptionId>",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "merchantId": {
+            "type": "string",
+            "description": "Merchant Id assigned by Waffo",
+            "example": 1000000201,
+            "maxLength": 64,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "merchantId",
+          "subscriptionId"
+        ]
+      },
+      "ResponseSubscriptionResumeResponse": {
+        "type": "object",
+        "description": "response data",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": 0
+          },
+          "msg": {
+            "type": "string",
+            "example": "success"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SubscriptionResumeResponse"
+          }
+        }
+      },
+      "SubscriptionResumeResponse": {
+        "type": "object",
+        "properties": {
+          "merchantSubscriptionId": {
+            "type": "string",
+            "description": "Merchant subscription plan ID assigned to this user "
+          },
+          "subscriptionRequest": {
+            "type": "string",
+            "description": "Subscription request id sent from Merchant. It will also be used for idempotent check.  "
+          },
+          "subscriptionId": {
+            "type": "string",
+            "description": "Waffo subscription Id "
+          },
+          "subscriptionStatus": {
+            "type": "string",
+            "description": "Always ACTIVE. The same value is returned when there is no scheduled cancellation to revoke. "
           }
         }
       }

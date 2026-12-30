@@ -38,6 +38,16 @@
       "type": "SUBSCRIPTION_CHANGE_NOTIFICATION",
       "description": "Subscription change (upgrade/downgrade) result",
       "payloadFields": ["subscriptionRequest", "originSubscriptionRequest", "subscriptionChangeStatus", "subscriptionAction", "remainingAmount"]
+    },
+    {
+      "type": "SUBSCRIPTION_UPDATE_NOTIFICATION",
+      "description": "Subscription pricing update",
+      "payloadFields": ["subscriptionId", "subscriptionStatus", "amount"]
+    },
+    {
+      "type": "SUBSCRIPTION_CANCELLATION_SCHEDULE_NOTIFICATION",
+      "description": "Subscription cancellation scheduled or revoked",
+      "payloadFields": ["subscriptionId", "subscriptionStatus", "scheduledCancelAt", "cancelReason"]
     }
   ],
   "unitTests": [

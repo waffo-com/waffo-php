@@ -248,6 +248,37 @@ final class OpenValuesVectorTest extends TestCase
         self::assertCount(1, $fallbackCalls);
     }
 
+    public function testNewSubscriptionHandlersKeepExistingExactRegistrationsAndLastBindingWins(): void
+    {
+        $keys = FixtureKeys::load();
+        foreach ([
+            'SUBSCRIPTION_UPDATE_NOTIFICATION' => 'onSubscriptionUpdate',
+            'SUBSCRIPTION_CANCELLATION_SCHEDULE_NOTIFICATION' => 'onSubscriptionCancellationSchedule',
+        ] as $eventType => $method) {
+            $handler = $this->createHandler($keys);
+            $body = Json::encode(['eventType' => $eventType, 'result' => ['subscriptionId' => 'sub', 'subscriptionStatus' => 'ACTIVE']]);
+            $this->assertSignedFailure($this->deliver($handler, $body, $keys), $keys, $eventType);
+            $calls = [];
+            $handler->onEvent($eventType, static function () use (&$calls): void {
+                $calls[] = 'old';
+            });
+            $handler->{$method}(static function () use (&$calls): void {
+                $calls[] = 'dedicated';
+            });
+            $this->assertSignedFailure($handler->handleWebhook($body, 'invalid-signature'), $keys, $eventType);
+            $this->assertSignedSuccess($this->deliver($handler, $body, $keys), $keys, $eventType);
+            $handler->onEvent($eventType, static function () use (&$calls): void {
+                $calls[] = 'custom';
+            });
+            $this->assertSignedSuccess($this->deliver($handler, $body, $keys), $keys, $eventType);
+            self::assertSame(['dedicated', 'custom'], $calls);
+            $handler->{$method}(static function (): void {
+                throw new RuntimeException('merchant failed');
+            });
+            $this->assertSignedFailure($this->deliver($handler, $body, $keys), $keys, $eventType);
+        }
+    }
+
     public function testCustomEventRequiresExactRegisteredName(): void
     {
         $vector = $this->vector();

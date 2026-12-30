@@ -8,6 +8,9 @@ use PHPUnit\Framework\TestCase;
 use Waffo\Config\WaffoConfig;
 use Waffo\Crypto\Rsa;
 use Waffo\Http\HttpResponse;
+use Waffo\Model\Generated\AcqOrderCreateRequest;
+use Waffo\Model\Generated\AcqOrderInquiry;
+use Waffo\Model\Generated\SubscriptionResumeResponse;
 use Waffo\Tests\Support\FakeHttpTransport;
 use Waffo\Tests\Support\FixtureKeys;
 use Waffo\Waffo;
@@ -17,8 +20,8 @@ final class ReadmeExamplesTest extends TestCase
     /** @return iterable<string, array{string, positive-int}> */
     public static function packageReadmes(): iterable
     {
-        yield 'English' => [__DIR__ . '/../../README.md', 34];
-        yield 'Chinese' => [__DIR__ . '/../../README_CN.md', 34];
+        yield 'English' => [__DIR__ . '/../../README.md', 36];
+        yield 'Chinese' => [__DIR__ . '/../../README_CN.md', 36];
     }
 
     /** @dataProvider packageReadmes */
@@ -81,7 +84,7 @@ final class ReadmeExamplesTest extends TestCase
             $content = file_get_contents(__DIR__ . '/' . $relative);
             self::assertNotFalse($content);
             preg_match_all('/<!-- tabs:start -->([\s\S]*?)<!-- tabs:end -->/', $content, $matches);
-            self::assertCount(32, $matches[1]);
+            self::assertCount(34, $matches[1]);
             foreach ($matches[1] as $index => $tabs) {
                 self::assertMatchesRegularExpression('/####\s*\*\*PHP\*\*/', $tabs, "tabs block {$index}");
             }
@@ -156,12 +159,13 @@ final class ReadmeExamplesTest extends TestCase
 
         $order = $waffo->order()->inquiry(['acquiringOrderId' => 'order-id']);
         self::assertTrue($order->isSuccess());
-        self::assertInstanceOf(\Waffo\Model\Generated\AcqOrderInquiry::class, $order->data);
+        self::assertInstanceOf(AcqOrderInquiry::class, $order->data);
         self::assertNotNull($order->data->subscriptionInfo);
         self::assertSame('1', $order->data->subscriptionInfo->period);
         self::assertSame('sub-req', $order->data->subscriptionInfo->merchantRequest);
         self::assertSame('PERIOD_CHARGE', $order->data->subscriptionInfo->subscriptionEvent);
         self::assertFalse($order->data->paymentInfo?->setupFutureUsage);
+        self::assertNull($order->data->paymentInfo->restrictAccessToken);
         self::assertSame('demo-receipt', $order->data->mppInfo?->mppResponse);
 
         $subscription = $waffo->subscription()->inquiry(['subscriptionId' => 'sub', 'paymentDetails' => 1]);
@@ -173,6 +177,100 @@ final class ReadmeExamplesTest extends TestCase
         self::assertNotEmpty($period->repaymentDetails);
         self::assertSame('topup', $period->topupDetails[0]->topupRequest);
         self::assertSame('repay', $period->repaymentDetails[0]->requestId);
+    }
+
+    public function testMultiplePaymentTokensKeepOrderAndOptionalRestriction(): void
+    {
+        $keys = FixtureKeys::load();
+        $transport = new FakeHttpTransport(
+            new HttpResponse(200, [], '{"code":"0","data":{"acquiringOrderId":"A-SINGLE"}}'),
+            new HttpResponse(200, [], '{"code":"0","data":{"acquiringOrderId":"A-CIT"}}'),
+            new HttpResponse(200, [], '{"code":"0","data":{"acquiringOrderId":"A-MIT"}}'),
+            new HttpResponse(200, [], '{"code":"0","data":{"paymentInfo":{"restrictAccessToken":false}}}'),
+        );
+        $waffo = new Waffo(new WaffoConfig(
+            'api-key',
+            $keys['privateKey'],
+            $keys['publicKey'],
+            merchantId: 'merchant-id',
+            httpTransport: $transport,
+        ));
+        $tokens = implode(',', ['token-D', 'token-A', 'token-C', 'token-B']);
+        foreach ([
+            ['single', 'token-D', []],
+            ['cit', $tokens, ['restrictAccessToken' => false]],
+            ['mit', $tokens, ['merchantInitiatedMode' => 'unscheduled']],
+        ] as $index => [$id, $accessToken, $options]) {
+            $paymentInfo = ['productName' => 'ONE_TIME_PAYMENT', 'userPaymentAccessToken' => $accessToken] + $options;
+            $response = $waffo->order()->create(new AcqOrderCreateRequest([
+                'paymentRequestId' => $id,
+                'merchantOrderId' => $id,
+                'orderCurrency' => 'USD',
+                'orderAmount' => '10.00',
+                'orderDescription' => 'Multiple tokens',
+                'notifyUrl' => 'https://example.com/notify',
+                'userInfo' => ['userId' => 'user', 'userEmail' => 'test@example.com'],
+                'paymentInfo' => $paymentInfo,
+            ]));
+            self::assertTrue($response->isSuccess(), $id);
+            $request = $transport->requests[$index];
+            $payload = json_decode($request->body, true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame($paymentInfo, $payload['paymentInfo']);
+        }
+        self::assertCount(3, $transport->requests);
+        $inquiry = $waffo->order()->inquiry(['acquiringOrderId' => 'A-CIT']);
+        self::assertInstanceOf(AcqOrderInquiry::class, $inquiry->data);
+        self::assertFalse($inquiry->data->paymentInfo?->restrictAccessToken);
+    }
+
+    public function testResumeAndSubscriptionNotificationExamplesExecuteOffline(): void
+    {
+        $keys = FixtureKeys::load();
+        $data = [
+            'merchantSubscriptionId' => 'merchant-sub',
+            'subscriptionRequest' => 'request',
+            'subscriptionId' => 'sub',
+            'subscriptionStatus' => 'ACTIVE',
+        ];
+        $transport = new FakeHttpTransport(new HttpResponse(200, [], json_encode(['code' => '0', 'data' => $data], JSON_THROW_ON_ERROR)));
+        $waffo = new Waffo(new WaffoConfig(
+            'api-key',
+            $keys['privateKey'],
+            $keys['publicKey'],
+            merchantId: 'merchant-id',
+            httpTransport: $transport,
+        ));
+        $response = $waffo->subscription()->resume(['subscriptionId' => 'sub']);
+        self::assertTrue($response->isSuccess());
+        self::assertInstanceOf(SubscriptionResumeResponse::class, $response->data);
+        self::assertSame('merchant-sub', $response->data->merchantSubscriptionId);
+        self::assertSame('request', $response->data->subscriptionRequest);
+        self::assertSame('sub', $response->data->subscriptionId);
+        self::assertSame('ACTIVE', $response->data->subscriptionStatus);
+        $request = $transport->requests[0];
+        self::assertSame('POST', $request->method);
+        self::assertStringEndsWith('/subscription/resume', $request->url);
+        self::assertTrue(Rsa::verify($request->body, $request->headers['X-SIGNATURE'], $keys['publicKey']));
+        self::assertSame(['subscriptionId' => 'sub', 'merchantId' => 'merchant-id'], json_decode($request->body, true, 512, JSON_THROW_ON_ERROR));
+
+        $calls = [];
+        $handler = $waffo->webhook()
+            ->onSubscriptionUpdate(static function (array $event) use (&$calls): void {
+                $calls[] = $event['result']['amount'];
+            })
+            ->onSubscriptionCancellationSchedule(static function (array $event) use (&$calls): void {
+                $calls[] = $event['result']['scheduledCancelAt'] ?? null;
+            });
+        foreach ([
+            ['SUBSCRIPTION_UPDATE_NOTIFICATION', ['amount' => '8.00']],
+            ['SUBSCRIPTION_CANCELLATION_SCHEDULE_NOTIFICATION', ['scheduledCancelAt' => '2030-01-01T00:00:00Z']],
+            ['SUBSCRIPTION_CANCELLATION_SCHEDULE_NOTIFICATION', []],
+        ] as [$type, $fields]) {
+            $body = json_encode(['eventType' => $type, 'result' => $data + $fields], JSON_THROW_ON_ERROR);
+            $ack = $handler->handleWebhook($body, Rsa::sign($body, $keys['privateKey']));
+            self::assertTrue($ack->success, (string) $ack->error);
+        }
+        self::assertSame(['8.00', '2030-01-01T00:00:00Z', null], $calls);
     }
 
     public function testWalletInquiryExampleExecutesOffline(): void

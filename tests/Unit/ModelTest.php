@@ -7,11 +7,34 @@ namespace Waffo\Tests\Unit;
 use PHPUnit\Framework\TestCase;
 use Waffo\Model\Generated\AcqOrderCreateRequest;
 use Waffo\Model\Generated\AcqOrderMerchantUserInfo;
+use Waffo\Model\Generated\ModelRegistry;
+use Waffo\Model\Generated\ResponseSubscriptionResumeResponse;
+use Waffo\Model\Generated\SubscriptionResumeRequest;
+use Waffo\Model\Generated\SubscriptionResumeResponse;
 use Waffo\Model\Generated\WalletInquiryResponse;
 use Waffo\Model\Generated\WalletInquiryResponse_PaymentOption;
 
 final class ModelTest extends TestCase
 {
+    public function testResumeModelsRoundTripThroughRegistry(): void
+    {
+        $params = ['subscriptionId' => 'sub', 'merchantId' => 'merchant'];
+        $request = ModelRegistry::hydrate('SubscriptionResumeRequest', $params);
+        self::assertInstanceOf(SubscriptionResumeRequest::class, $request);
+        self::assertSame($params, $request->toArray());
+
+        $payload = ['code' => '0', 'msg' => 'success', 'data' => [
+            'merchantSubscriptionId' => 'merchant-sub',
+            'subscriptionRequest' => 'request',
+            'subscriptionId' => 'sub',
+            'subscriptionStatus' => 'ACTIVE',
+        ]];
+        $response = ModelRegistry::hydrate('ResponseSubscriptionResumeResponse', $payload);
+        self::assertInstanceOf(ResponseSubscriptionResumeResponse::class, $response);
+        self::assertInstanceOf(SubscriptionResumeResponse::class, $response->data);
+        self::assertSame($payload, $response->toArray());
+    }
+
     public function testWalletResponsePreservesTypedOptions(): void
     {
         $options = [

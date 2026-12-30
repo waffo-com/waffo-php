@@ -18,6 +18,8 @@ final class WebhookEventType implements JsonSerializable
     public const SubscriptionStatus = 'SUBSCRIPTION_STATUS_NOTIFICATION';
     public const SubscriptionPeriodChanged = 'SUBSCRIPTION_PERIOD_CHANGED_NOTIFICATION';
     public const SubscriptionChange = 'SUBSCRIPTION_CHANGE_NOTIFICATION';
+    public const SubscriptionUpdate = 'SUBSCRIPTION_UPDATE_NOTIFICATION';
+    public const SubscriptionCancellationSchedule = 'SUBSCRIPTION_CANCELLATION_SCHEDULE_NOTIFICATION';
 
     private function __construct(private string $caseName, private string $caseValue)
     {
@@ -37,6 +39,8 @@ final class WebhookEventType implements JsonSerializable
             self::SubscriptionStatus => self::case('SubscriptionStatus', self::SubscriptionStatus),
             self::SubscriptionPeriodChanged => self::case('SubscriptionPeriodChanged', self::SubscriptionPeriodChanged),
             self::SubscriptionChange => self::case('SubscriptionChange', self::SubscriptionChange),
+            self::SubscriptionUpdate => self::case('SubscriptionUpdate', self::SubscriptionUpdate),
+            self::SubscriptionCancellationSchedule => self::case('SubscriptionCancellationSchedule', self::SubscriptionCancellationSchedule),
             default => null,
         };
     }
@@ -50,6 +54,8 @@ final class WebhookEventType implements JsonSerializable
             self::from(self::SubscriptionStatus),
             self::from(self::SubscriptionPeriodChanged),
             self::from(self::SubscriptionChange),
+            self::from(self::SubscriptionUpdate),
+            self::from(self::SubscriptionCancellationSchedule),
         ];
     }
 

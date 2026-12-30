@@ -319,6 +319,7 @@ final class AcqOrderPaymentInfo extends AbstractModel
         'merchantInitiatedMode' => ['property' => 'merchantInitiatedMode', 'type' => 'string', 'required' => false, 'ref' => null, 'itemsRef' => null],
         'receiptTemplateId' => ['property' => 'receiptTemplateId', 'type' => 'string', 'required' => false, 'ref' => null, 'itemsRef' => null],
         'setupFutureUsage' => ['property' => 'setupFutureUsage', 'type' => 'bool', 'required' => false, 'ref' => null, 'itemsRef' => null],
+        'restrictAccessToken' => ['property' => 'restrictAccessToken', 'type' => 'bool', 'required' => false, 'ref' => null, 'itemsRef' => null],
     ];
 
     public ?string $productName = null;
@@ -337,6 +338,7 @@ final class AcqOrderPaymentInfo extends AbstractModel
     public ?string $merchantInitiatedMode = null;
     public ?string $receiptTemplateId = null;
     public ?bool $setupFutureUsage = null;
+    public ?bool $restrictAccessToken = null;
 }
 
 final class AcqOrderRefundInquiry extends AbstractModel
@@ -1638,6 +1640,19 @@ final class ResponseSubscriptionManageResponse extends AbstractModel
     public ?SubscriptionManageResponse $data = null;
 }
 
+final class ResponseSubscriptionResumeResponse extends AbstractModel
+{
+    public const SCHEMA = [
+        'code' => ['property' => 'code', 'type' => 'string', 'required' => false, 'ref' => null, 'itemsRef' => null],
+        'msg' => ['property' => 'msg', 'type' => 'string', 'required' => false, 'ref' => null, 'itemsRef' => null],
+        'data' => ['property' => 'data', 'type' => 'SubscriptionResumeResponse', 'required' => false, 'ref' => 'SubscriptionResumeResponse', 'itemsRef' => null],
+    ];
+
+    public ?string $code = null;
+    public ?string $msg = null;
+    public ?SubscriptionResumeResponse $data = null;
+}
+
 final class ResponseSubscriptionUpdateResponse extends AbstractModel
 {
     public const SCHEMA = [
@@ -2262,6 +2277,32 @@ final class SubscriptionPromotionInfo extends AbstractModel
 
     public ?string $promotionCode = null;
     public ?string $couponId = null;
+}
+
+final class SubscriptionResumeRequest extends AbstractModel
+{
+    public const SCHEMA = [
+        'subscriptionId' => ['property' => 'subscriptionId', 'type' => 'string', 'required' => true, 'ref' => null, 'itemsRef' => null],
+        'merchantId' => ['property' => 'merchantId', 'type' => 'string', 'required' => true, 'ref' => null, 'itemsRef' => null],
+    ];
+
+    public ?string $subscriptionId = null;
+    public ?string $merchantId = null;
+}
+
+final class SubscriptionResumeResponse extends AbstractModel
+{
+    public const SCHEMA = [
+        'merchantSubscriptionId' => ['property' => 'merchantSubscriptionId', 'type' => 'string', 'required' => false, 'ref' => null, 'itemsRef' => null],
+        'subscriptionRequest' => ['property' => 'subscriptionRequest', 'type' => 'string', 'required' => false, 'ref' => null, 'itemsRef' => null],
+        'subscriptionId' => ['property' => 'subscriptionId', 'type' => 'string', 'required' => false, 'ref' => null, 'itemsRef' => null],
+        'subscriptionStatus' => ['property' => 'subscriptionStatus', 'type' => 'string', 'required' => false, 'ref' => null, 'itemsRef' => null],
+    ];
+
+    public ?string $merchantSubscriptionId = null;
+    public ?string $subscriptionRequest = null;
+    public ?string $subscriptionId = null;
+    public ?string $subscriptionStatus = null;
 }
 
 final class SubscriptionScheduledAmount extends AbstractModel

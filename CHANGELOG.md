@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0] - 2026-12-24
+
+### Added
+
+- Call `resume` on the subscription resource to revoke a scheduled cancellation before it takes effect. Check the resulting schedule with subscription inquiry.
+- Register `onSubscriptionUpdate` for price changes and `onSubscriptionCancellationSchedule` for scheduled cancellation changes. Existing exact-name registrations remain supported.
+- `WebhookHandler::EVENT_TYPES` and `WebhookEventType::cases()` now list seven events. Include both new subscription events in exhaustive handlers.
+- Supply ordered access tokens and `restrictAccessToken` for checkout. An explicit false value allows other payment methods.
+
 ## [0.6.0] - 2026-11-25
 
 ### Added

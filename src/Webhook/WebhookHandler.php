@@ -16,12 +16,17 @@ final class WebhookHandler
 {
     public const SUCCESS_RESPONSE_BODY = '{"message":"success"}';
     public const FAILED_RESPONSE_BODY = '{"message":"failed"}';
-    public const EVENT_TYPES = [
+    private const DEDICATED_ONLY = [
         'PAYMENT_NOTIFICATION',
         'REFUND_NOTIFICATION',
         'SUBSCRIPTION_STATUS_NOTIFICATION',
         'SUBSCRIPTION_PERIOD_CHANGED_NOTIFICATION',
         'SUBSCRIPTION_CHANGE_NOTIFICATION',
+    ];
+    public const EVENT_TYPES = [
+        ...self::DEDICATED_ONLY,
+        'SUBSCRIPTION_UPDATE_NOTIFICATION',
+        'SUBSCRIPTION_CANCELLATION_SCHEDULE_NOTIFICATION',
     ];
 
     /** @var array<string, Closure(array<string, mixed>): mixed> */
@@ -66,13 +71,23 @@ final class WebhookHandler
         return $this->register(WebhookEventType::from(WebhookEventType::SubscriptionChange), $handler);
     }
 
+    public function onSubscriptionUpdate(callable $handler): self
+    {
+        return $this->onEvent(WebhookEventType::SubscriptionUpdate, $handler);
+    }
+
+    public function onSubscriptionCancellationSchedule(callable $handler): self
+    {
+        return $this->onEvent(WebhookEventType::SubscriptionCancellationSchedule, $handler);
+    }
+
     /** Register an exact custom name before receiving webhooks; later registration replaces it. */
     public function onEvent(string $eventType, callable $handler): self
     {
         if (trim($eventType) === '') {
             throw new WaffoError('S0006', 'Custom event name must not be blank');
         }
-        if (in_array($eventType, self::EVENT_TYPES, true)) {
+        if (\in_array($eventType, self::DEDICATED_ONLY, true)) {
             throw new WaffoError('S0006', 'Use the dedicated handler for built-in event: ' . $eventType);
         }
         $this->handlers[$eventType] = Closure::fromCallable($handler);
@@ -105,7 +120,7 @@ final class WebhookHandler
             if (!is_string($eventTypeValue)) {
                 return $this->failed('Unknown event type');
             }
-            if (!in_array($eventTypeValue, self::EVENT_TYPES, true)) {
+            if (!\in_array($eventTypeValue, self::DEDICATED_ONLY, true)) {
                 $handler = $this->handlers[$eventTypeValue] ?? null;
                 if ($handler === null) {
                     return $this->failed("Unknown event type: {$eventTypeValue}");
